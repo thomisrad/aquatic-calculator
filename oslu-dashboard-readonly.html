@@ -341,7 +341,7 @@ body{font-family:var(--font);background:var(--bg3);color:var(--text);min-height:
     <div class="header-right">
       <span class="sync-badge syncing" id="sync-badge">Connecting...</span>
       <div style="display:flex;align-items:center;gap:8px;">
-        <span class="version">v2.3.0 read-only - Nov 21, 2026</span>
+        <span class="version">v2.4.0 read-only - Dec 16, 2026</span>
         <span id="refresh-countdown" style="font-size:12px;color:var(--text3);"></span>
       </div>
     </div>
@@ -473,13 +473,13 @@ body{font-family:var(--font);background:var(--bg3);color:var(--text);min-height:
       </div>
     </div>
     <div id="wx-row" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 12px;font-size:13px;color:var(--text3);">
-      <span>Daily high and UV: weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:var(--info-text);">Open-Meteo.com</a> (proof of concept)</span>
+      <span>Daily high and UV from <a href="https://www.ncei.noaa.gov/" target="_blank" rel="noopener" style="color:var(--info-text);">NOAA</a>, <a href="https://power.larc.nasa.gov/" target="_blank" rel="noopener" style="color:var(--info-text);">NASA POWER</a> and the <a href="https://www.epa.gov/sunsafety" target="_blank" rel="noopener" style="color:var(--info-text);">US EPA</a> (regional values, may differ from the building)</span>
     </div>
     <div id="dash-hist-list"></div>
   </div><!-- end tab-history-content -->
 
   <div class="dash-footer">
-    OSLU Aquatic Management Dashboard | Data from OSLU Aquatic Chemical Calculator | Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:inherit;">Open-Meteo.com</a><br>
+    OSLU Aquatic Management Dashboard | Data from OSLU Aquatic Chemical Calculator | Weather: <a href="https://www.ncei.noaa.gov/" target="_blank" rel="noopener" style="color:inherit;">NOAA NCEI</a>, <a href="https://power.larc.nasa.gov/" target="_blank" rel="noopener" style="color:inherit;">NASA POWER Project (NASA Langley Research Center)</a>, <a href="https://www.epa.gov/sunsafety" target="_blank" rel="noopener" style="color:inherit;">US EPA</a><br>
     For water chemistry questions consult your Senior Maintenance Manager.
   </div>
 
@@ -1092,7 +1092,7 @@ function weatherByDate(rows){var m={};(rows||[]).forEach(function(r){if(r&&typeo
 
 // ---- Weather: fetching and saving ----
 var weatherRecords=[];
-// Try the sources in order and stop as soon as every needed day has both values; each call is optional, none can break the dashboard.
+// Try the sources in order; each call is optional and none can break the dashboard. "status" records which services answered.
 function weatherDayHTML(ts){var w=weatherByDate(weatherRecords)[weatherDayKey(ts)],t=weatherLabel(w);return t?'<span class="dash-day-wx">'+escHtml(t)+'</span>':'';}
 // ---- Copy buttons: plain text for Teams or email ----
 var lastAlertGroups=[],roMsgTimer=null;
@@ -1102,7 +1102,7 @@ function buildActionText(){ // exactly what the red "Action required" bar shows 
   var L=['OSLU AQUATICS - ACTION REQUIRED','Generated: '+roStamp(),'Latest reading for each body of water ('+roWindowLabel()+' view)','================================'];
   if(!lastAlertGroups.length){L.push('');L.push('No action required. Every body of water with a recent reading is within limits.');}
   else lastAlertGroups.forEach(function(g){L.push('');L.push(g.name);g.raw.forEach(function(t){L.push('  - '+t);});});
-  L.push('');L.push('================================');L.push('OSLU Aquatics Dashboard (read-only) v2.3.0 - Nov 21, 2026');
+  L.push('');L.push('================================');L.push('OSLU Aquatics Dashboard (read-only) v2.4.0 - Dec 16, 2026');
   return L.join('\n');
 }
 function buildLatestText(){ // the calculator's "Copy all latest readings" report, from each body's latest real test
@@ -1131,7 +1131,7 @@ function buildLatestText(){ // the calculator's "Copy all latest readings" repor
       if(actions.length)lines.push('  Actions: '+actions.join(' | '));
     });
   });
-  lines.push('');lines.push('================================');lines.push('OSLU Aquatics Dashboard (read-only) v2.3.0 - Nov 21, 2026');
+  lines.push('');lines.push('================================');lines.push('OSLU Aquatics Dashboard (read-only) v2.4.0 - Dec 16, 2026');
   return lines.join('\n');
 }
 function roCopyDone(btnId,msg){

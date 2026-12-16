@@ -348,7 +348,7 @@ body{font-family:var(--font);background:var(--bg3);color:var(--text);min-height:
     <div class="header-right">
       <span class="sync-badge syncing" id="sync-badge">Connecting...</span>
       <div style="display:flex;align-items:center;gap:8px;">
-        <span class="version">v2.3.0 - Nov 21, 2026</span>
+        <span class="version">v2.4.0 - Dec 16, 2026</span>
         <span id="refresh-countdown" style="font-size:12px;color:var(--text3);"></span>
       </div>
     </div>
@@ -515,13 +515,13 @@ body{font-family:var(--font);background:var(--bg3);color:var(--text);min-height:
     <div id="wx-row" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 12px;font-size:13px;color:var(--text3);">
       <button class="refresh-btn" style="margin-left:0;white-space:nowrap;" onclick="ensureWeather(true)">Update weather</button>
       <span id="wx-msg" class="pu-msg"></span>
-      <span>Daily high and UV: weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:var(--info-text);">Open-Meteo.com</a> (proof of concept)</span>
+      <span>Daily high and UV from <a href="https://www.ncei.noaa.gov/" target="_blank" rel="noopener" style="color:var(--info-text);">NOAA</a>, <a href="https://power.larc.nasa.gov/" target="_blank" rel="noopener" style="color:var(--info-text);">NASA POWER</a> and the <a href="https://www.epa.gov/sunsafety" target="_blank" rel="noopener" style="color:var(--info-text);">US EPA</a> (regional values, may differ from the building)</span>
     </div>
     <div id="dash-hist-list"></div>
   </div><!-- end tab-history-content -->
 
   <div class="dash-footer">
-    OSLU Aquatic Management Dashboard | Data from OSLU Aquatic Chemical Calculator | Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:inherit;">Open-Meteo.com</a><br>
+    OSLU Aquatic Management Dashboard | Data from OSLU Aquatic Chemical Calculator | Weather: <a href="https://www.ncei.noaa.gov/" target="_blank" rel="noopener" style="color:inherit;">NOAA NCEI</a>, <a href="https://power.larc.nasa.gov/" target="_blank" rel="noopener" style="color:inherit;">NASA POWER Project (NASA Langley Research Center)</a>, <a href="https://www.epa.gov/sunsafety" target="_blank" rel="noopener" style="color:inherit;">US EPA</a><br>
     For water chemistry questions consult your Senior Maintenance Manager.
   </div>
 
@@ -1307,28 +1307,56 @@ function renderBarrelsAttention(){
   el.innerHTML=h;
 }
 // ===== WEATHER LOGIC BEGIN =====
-// Daily high temperature (F) and UV index for the building, from the free Open-Meteo service (proof of concept, non-commercial).
-// COMMERCIAL USE: Open-Meteo's free service is for non-commercial use only. For commercial use set WEATHER_API_KEY to a paid key
-// (calls then go to Open-Meteo's "customer-" hosts); confirm the exact host names in their documentation first.
-// The data is licensed CC BY 4.0: "Weather data by Open-Meteo.com" must be shown wherever it is displayed.
-// Location: One South Lake Union, 110 Boren Ave N, Seattle, WA 98109 (coordinates estimated to within about a block; the weather models' grid is ~10 km, so this level of precision is plenty).
-var WEATHER_LAT=47.6196,WEATHER_LON=-122.3339,WEATHER_TZ='America/Los_Angeles',WEATHER_API_KEY='';
-var WEATHER_PATHS={archive:'archive-api.open-meteo.com/v1/archive',hist:'historical-forecast-api.open-meteo.com/v1/forecast',fc:'api.open-meteo.com/v1/forecast'};
+// Daily high temperature (F) and UV index for the building. All sources are free for commercial use and need no account or key:
+//   NOAA NCEI "daily-summaries" (GHCN-Daily, US Government public domain): daily high (TMAX) from nearby airport stations, about 2 business days behind.
+//   NASA POWER (free, no restrictions; the NASA POWER project asks to be credited): daily UV index history and a temperature fallback (regional model, ~55 km grid).
+//   US EPA Envirofacts daily UV Index forecast for ZIP 98109: today's UV, saved the day it is seen (EPA publishes no history).
+// A value already stored is never replaced, so a day keeps the first value any source gave it (the day's "src" says which).
+// Location: One South Lake Union, 110 Boren Ave N, Seattle, WA 98109.
+var WEATHER_LAT=47.6196,WEATHER_LON=-122.3339,WEATHER_ZIP='98109';
+var WEATHER_STATIONS=['USW00024234','USW00024233'];   // Seattle Boeing Field (closest), then Seattle-Tacoma Intl; tried in this order until every day has a high
 function weatherDayKey(ts){var d=new Date(ts);return d.getFullYear()+'-'+barrelP2(d.getMonth()+1)+'-'+barrelP2(d.getDate());}
-function weatherUrl(kind,startDate,endDate,vars,pastDays){
-  var host=WEATHER_PATHS[kind];if(WEATHER_API_KEY)host='customer-'+host;
-  var q='latitude='+WEATHER_LAT+'&longitude='+WEATHER_LON+'&daily='+vars.join(',')+'&temperature_unit=fahrenheit&timezone='+encodeURIComponent(WEATHER_TZ);
-  if(kind==='fc')q+='&past_days='+pastDays+'&forecast_days=1';else q+='&start_date='+startDate+'&end_date='+endDate;
-  if(WEATHER_API_KEY)q+='&apikey='+encodeURIComponent(WEATHER_API_KEY);
-  return 'https://'+host+'?'+q;
+function weatherNoaaUrl(station,startDate,endDate){return 'https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations='+encodeURIComponent(station)+'&startDate='+startDate+'&endDate='+endDate+'&dataTypes=TMAX&units=standard&format=json';}
+function weatherPowerUrl(startDate,endDate){return 'https://power.larc.nasa.gov/api/temporal/daily/point?parameters=ALLSKY_SFC_UV_INDEX,T2M_MAX&community=RE&longitude='+WEATHER_LON+'&latitude='+WEATHER_LAT+'&start='+startDate.replace(/-/g,'')+'&end='+endDate.replace(/-/g,'')+'&format=JSON';}
+function weatherEpaUrl(){return 'https://data.epa.gov/efservice/getEnvirofactsUVDAILY/ZIP/'+WEATHER_ZIP+'/JSON';}
+function weatherNum(v,lo,hi){if(typeof v==='string'&&v.trim()!=='')v=Number(v);return(typeof v==='number'&&isFinite(v)&&v>=lo&&v<=hi)?Math.round(v*10)/10:null;}   // implausible values (wrong units, missing-data codes) are dropped, never stored
+// NOAA: a list of {DATE:'2026-12-01',TMAX:'48'} with units=standard (Fahrenheit).
+function weatherParseNoaa(json){
+  var out={};if(!Array.isArray(json))return out;
+  json.forEach(function(r){
+    if(!r)return;var d=String(r.DATE||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
+    var hi=weatherNum(r.TMAX,-40,130);if(hi!=null)out[d]={highF:hi,uv:null};
+  });
+  return out;
 }
-function weatherNum(v,lo,hi){return(typeof v==='number'&&isFinite(v)&&v>=lo&&v<=hi)?Math.round(v*10)/10:null;}   // implausible values (wrong units, errors) are dropped, never stored
-function weatherParseDaily(json){
-  var out={},dd=json&&json.daily;if(!dd||!Array.isArray(dd.time))return out;
-  dd.time.forEach(function(t,i){
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(t)))return;
-    var hi=weatherNum(dd.temperature_2m_max?dd.temperature_2m_max[i]:null,-40,130),uv=weatherNum(dd.uv_index_max?dd.uv_index_max[i]:null,0,20);
-    if(hi==null&&uv==null)return;out[t]={highF:hi,uv:uv};
+// NASA POWER: properties.parameter.<NAME>.<YYYYMMDD>; -999 means "no data"; T2M_MAX is in Celsius.
+function weatherParsePower(json){
+  var out={},pp=json&&json.properties&&json.properties.parameter;if(!pp)return out;
+  var uvs=pp.ALLSKY_SFC_UV_INDEX||{},ts=pp.T2M_MAX||{},seen={};
+  Object.keys(uvs).concat(Object.keys(ts)).forEach(function(k){
+    if(seen[k]||!/^\d{8}$/.test(k))return;seen[k]=1;
+    var uvRaw=uvs[k],tRaw=ts[k],uv=(typeof uvRaw==='number'&&uvRaw>-900)?weatherNum(uvRaw,0,20):null,tc=(typeof tRaw==='number'&&tRaw>-900)?tRaw:null;
+    var hi=tc==null?null:weatherNum(tc*9/5+32,-40,130);
+    if(hi==null&&uv==null)return;out[k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)]={highF:hi,uv:uv};
+  });
+  return out;
+}
+var WEATHER_MONTHS={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
+function weatherParseDate(s){
+  s=String(s==null?'':s).trim();var m;
+  if((m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s)))return m[1]+'-'+m[2]+'-'+m[3];
+  if((m=/^([A-Za-z]{3})[A-Za-z]*[\/ -](\d{1,2})[,\/ -]+(\d{4})/.exec(s))&&WEATHER_MONTHS[m[1].toUpperCase()])return m[3]+'-'+barrelP2(WEATHER_MONTHS[m[1].toUpperCase()])+'-'+barrelP2(+m[2]);
+  if((m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s)))return m[3]+'-'+barrelP2(+m[1])+'-'+barrelP2(+m[2]);
+  return null;
+}
+// EPA Envirofacts: a list of daily forecasts for the ZIP; field names are located by pattern so a small renaming does not break it.
+function weatherParseEpa(json){
+  var out={},rows=Array.isArray(json)?json:(json&&Array.isArray(json.data)?json.data:[]);
+  rows.forEach(function(r){
+    if(!r||typeof r!=='object')return;var dk=null,uk=null;
+    Object.keys(r).forEach(function(k){if(!dk&&/date/i.test(k))dk=k;if(!uk&&/uv/i.test(k)&&/(value|index)/i.test(k)&&!/alert/i.test(k))uk=k;});
+    if(!dk||!uk)return;var d=weatherParseDate(r[dk]),uv=weatherNum(r[uk],0,20);
+    if(d&&uv!=null)out[d]={highF:null,uv:uv};
   });
   return out;
 }
@@ -1368,47 +1396,52 @@ function weatherByDate(rows){var m={};(rows||[]).forEach(function(r){if(r&&typeo
 // ---- Weather: fetching and saving ----
 var weatherRecords=[],weatherBusy=false,WEATHER_TRY_KEY='aq_weather_try';
 function wxMsg(kind,text){var el=document.getElementById('wx-msg');if(!el)return;el.className='pu-msg '+kind;el.textContent=text;}
-async function weatherFetchJson(url){
-  try{var c=new AbortController(),t=setTimeout(function(){c.abort();},15000),r=await fetch(url,{signal:c.signal});clearTimeout(t);if(!r.ok)return null;return await r.json();}
+async function weatherFetchJson(url,ms){
+  try{var c=new AbortController(),t=setTimeout(function(){c.abort();},ms||15000),r=await fetch(url,{signal:c.signal});clearTimeout(t);if(!r.ok)return null;return await r.json();}
   catch(e){return null;}
 }
-// Try the sources in order and stop as soon as every needed day has both values; each call is optional, none can break the dashboard.
-async function weatherCollect(needed){
-  var got={},problems=[],today=barrelToday();
+// Try the sources in order; each call is optional and none can break the dashboard. "status" records which services answered.
+async function weatherCollect(needed,wantToday){
+  var got={},status={},today=barrelToday(),wanted=needed.slice();if(wantToday)wanted.push(today);
   function absorb(parsed,src){Object.keys(parsed).forEach(function(d){
-    if(needed.indexOf(d)<0)return;
+    if(wanted.indexOf(d)<0)return;
     var g=got[d],p=parsed[d],newHi=(!g||g.highF==null)&&p.highF!=null,newUv=(!g||g.uv==null)&&p.uv!=null;
     if(!newHi&&!newUv)return;                                   // nothing new from this source for this day
     if(!g)g=got[d]={highF:null,uv:null,srcs:[]};
     if(newHi)g.highF=p.highF;if(newUv)g.uv=p.uv;
-    if(g.srcs.indexOf(src)<0)g.srcs.push(src);                  // remember every source that contributed, e.g. "archive+hist"
+    if(g.srcs.indexOf(src)<0)g.srcs.push(src);                  // remember every source that contributed, e.g. "noaa+nasa"
   });}
-  function incomplete(){return needed.filter(function(d){return !got[d]||got[d].highF==null||got[d].uv==null;});}
-  var j=await weatherFetchJson(weatherUrl('archive',needed[0],needed[needed.length-1],['temperature_2m_max','uv_index_max']));
-  if(!j)j=await weatherFetchJson(weatherUrl('archive',needed[0],needed[needed.length-1],['temperature_2m_max']));   // if UV is refused there, at least the temperature
-  if(j)absorb(weatherParseDaily(j),'archive');else problems.push('archive');
-  var inc=incomplete();
-  if(inc.length){var j2=await weatherFetchJson(weatherUrl('hist',inc[0],inc[inc.length-1],['temperature_2m_max','uv_index_max']));if(j2)absorb(weatherParseDaily(j2),'hist');else problems.push('hist');}
-  inc=incomplete();
-  if(inc.length){var back=barrelDaysBetween(inc[0],today);if(back!=null&&back<=92){var j3=await weatherFetchJson(weatherUrl('fc',null,null,['temperature_2m_max','uv_index_max'],Math.min(92,back+1)));if(j3)absorb(weatherParseDaily(j3),'forecast');else problems.push('forecast');}}
+  function lacking(field){return needed.filter(function(d){return !got[d]||got[d][field]==null;});}
+  if(needed.length){
+    var first=needed[0],last=needed[needed.length-1];
+    for(var i=0;i<WEATHER_STATIONS.length&&lacking('highF').length;i++){
+      var jn=await weatherFetchJson(weatherNoaaUrl(WEATHER_STATIONS[i],first,last),20000);
+      if(jn){status.NOAA='ok';absorb(weatherParseNoaa(jn),'noaa');}else if(status.NOAA!=='ok')status.NOAA='failed';
+    }
+    var jp=await weatherFetchJson(weatherPowerUrl(first,last),45000);
+    if(jp){status.NASA='ok';absorb(weatherParsePower(jp),'nasa');}else status.NASA='failed';
+  }
+  if(wantToday){var je=await weatherFetchJson(weatherEpaUrl(),20000);if(je){status.EPA='ok';absorb(weatherParseEpa(je),'epa');}else status.EPA='failed';}
   Object.keys(got).forEach(function(d){got[d].src=got[d].srcs.join('+');delete got[d].srcs;});
-  return{got:got,problems:problems,noTemp:needed.filter(function(d){return !got[d]||got[d].highF==null;}).length,noUv:needed.filter(function(d){return !got[d]||got[d].uv==null;}).length};
+  var failed=Object.keys(status).filter(function(k){return status[k]==='failed';});
+  return{got:got,status:status,failed:failed,noTemp:lacking('highF').length,noUv:lacking('uv').length};
 }
 async function ensureWeather(manual){
   if(weatherBusy||!allReadings.length)return;
   var earliest=weatherEarliest(allReadings);if(!earliest)return;
-  var yesterday=barrelDateFromDayNum(barrelDayNum(barrelToday())-1),now=Date.now(),needed=weatherNeeded(earliest,yesterday,weatherRecords,now);
-  if(!needed.length){if(manual)wxMsg('ok','Weather is up to date: '+weatherRecords.length+' day'+(weatherRecords.length!==1?'s':'')+' stored.');return;}
+  var today=barrelToday(),yesterday=barrelDateFromDayNum(barrelDayNum(today)-1),now=Date.now(),needed=weatherNeeded(earliest,yesterday,weatherRecords,now);
+  var tr=weatherByDate(weatherRecords)[today],wantToday=!(tr&&tr.uv!=null);   // today's UV (EPA forecast) is saved the day it is seen
+  if(!needed.length&&!wantToday){if(manual)wxMsg('ok','Weather is up to date: '+weatherRecords.length+' day'+(weatherRecords.length!==1?'s':'')+' stored.');return;}
   if(!manual){var last=0;try{last=+localStorage.getItem(WEATHER_TRY_KEY)||0;}catch(e){}if(now-last<6*3600000)return;}   // automatic tries: at most once every 6 hours
   try{localStorage.setItem(WEATHER_TRY_KEY,String(now));}catch(e){}
-  weatherBusy=true;wxMsg('info','Fetching high temperature and UV for '+needed.length+' day'+(needed.length!==1?'s':'')+'...');
-  var res=await weatherCollect(needed),n=Object.keys(res.got).length;
-  if(!n){weatherBusy=false;wxMsg('err','Could not reach the weather service. It will retry later; use Update weather to try now.');return;}
+  weatherBusy=true;wxMsg('info','Fetching high temperature and UV'+(needed.length?' for '+needed.length+' day'+(needed.length!==1?'s':''):' for today')+'...');
+  var res=await weatherCollect(needed,wantToday),n=Object.keys(res.got).length,unreach=res.failed.length?' ('+res.failed.join(', ')+' could not be reached)':'';
+  if(!n){weatherBusy=false;wxMsg(res.failed.length?'err':'info',res.failed.length?'Could not get weather'+unreach+'. It will retry later; use Update weather to try now.':'No new weather is published yet (NOAA posts about 2 business days behind). It will retry later.');return;}
   var wr=await ghMutate(function(remote){return weatherMergePlan(remote,res.got,Date.now());},'Weather: '+n+' day'+(n!==1?'s':''),WEATHER_API);
   weatherBusy=false;
   if(!wr.ok){wxMsg('err','Fetched the weather but could not save it ('+wr.reason+'). The token needs permission to write.');return;}
   weatherRecords=weatherCleanList(wr.list);
-  wxMsg('ok','Weather updated: '+n+' day'+(n!==1?'s':'')+' stored'+(res.noUv?'. UV was not available for '+res.noUv+' day'+(res.noUv!==1?'s':''):'')+(res.noTemp?'. No temperature for '+res.noTemp+' day'+(res.noTemp!==1?'s':''):'')+'.');
+  wxMsg('ok','Weather updated: '+n+' day'+(n!==1?'s':'')+' stored'+(res.noUv?'. UV was not available for '+res.noUv+' day'+(res.noUv!==1?'s':''):'')+(res.noTemp?'. No temperature for '+res.noTemp+' day'+(res.noTemp!==1?'s':''):'')+unreach+'.');
   if(document.getElementById('tab-history-content').style.display!=='none'&&histView==='readings')renderDashHistory();
 }
 function weatherDayHTML(ts){var w=weatherByDate(weatherRecords)[weatherDayKey(ts)],t=weatherLabel(w);return t?'<span class="dash-day-wx">'+escHtml(t)+'</span>':'';}
